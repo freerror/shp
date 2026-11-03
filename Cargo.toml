@@ -1,0 +1,9 @@
+[package]
+name = "hop"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+anyhow = "1.0.104"
+ratatui = { version = "0.30", default-features = false, features = ["crossterm"] }
+tui-input = { version = "0.15.5", default-features = false, features = ["crossterm"] }

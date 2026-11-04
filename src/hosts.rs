@@ -6,6 +6,7 @@ pub struct Host {
     pub hostname: String,
     pub user: String,
     pub port: String,
+    pub file: PathBuf, // config file the entry was defined in
 }
 
 impl Host {
@@ -20,6 +21,12 @@ impl Host {
         }
         s
     }
+}
+
+/// Vim `:?pattern?` that matches a `Host` line containing `name` as a whole word.
+pub fn vim_pattern(name: &str) -> String {
+    let esc: String = name.chars().flat_map(|c| if "\\.*[]~^$?/".contains(c) { vec!['\\', c] } else { vec![c] }).collect();
+    format!(r"^\s*\cHost\s\(.*\s\)\=\zs{esc}\ze\(\s\|$\)")
 }
 
 pub fn default_path() -> PathBuf {
@@ -55,7 +62,7 @@ fn parse(path: &Path, out: &mut Vec<Host>, depth: u8) {
                     if pat.contains(['*', '?', '!']) {
                         continue;
                     }
-                    out.push(Host { name: pat.trim_matches('"').to_string(), ..Default::default() });
+                    out.push(Host { name: pat.trim_matches('"').to_string(), file: path.to_path_buf(), ..Default::default() });
                     current.push(out.len() - 1);
                 }
             }

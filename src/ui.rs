@@ -32,6 +32,7 @@ pub fn draw(f: &mut Frame, app: &mut App) {
     } else if h > 0 && sel >= scroll + h {
         scroll = sel + 1 - h;
     }
+    let col = (list.width.saturating_sub(2) / 2) as usize;
     let lines: Vec<Line> = hosts
         .iter()
         .enumerate()
@@ -40,7 +41,7 @@ pub fn draw(f: &mut Frame, app: &mut App) {
         .map(|(i, host)| {
             let style = if i == sel { Style::new().add_modifier(Modifier::REVERSED) } else { Style::new() };
             Line::from(vec![
-                Span::styled(format!(" {:<28}", host.name), style.bold()),
+                Span::styled(format!(" {:<w$.w$}", host.name, w = col.saturating_sub(1)), style.bold()),
                 Span::styled(host.target(), if i == sel { style } else { Style::new().fg(DIM) }),
             ])
         })
@@ -59,7 +60,7 @@ pub fn draw(f: &mut Frame, app: &mut App) {
     app.selected = sel;
 
     f.render_widget(
-        Paragraph::new("type to search · ↑/↓ select · Enter/click connect · Esc quit").style(Style::new().fg(DIM)),
+        Paragraph::new("type to search · ↑/↓ select · Enter/click connect · ^E edit · Esc quit").style(Style::new().fg(DIM)),
         status,
     );
 }

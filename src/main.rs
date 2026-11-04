@@ -39,17 +39,37 @@ fn main() -> Result<()> {
         let picked = run(&mut terminal, &mut app);
         execute!(stdout(), DisableMouseCapture)?;
         ratatui::restore();
-        if let Some(name) = picked? {
+        match picked? {
             // Run ssh in the foreground; when it exits we come back to the list.
-            if let Err(e) = Command::new(&bin).arg(&name).status() {
-                eprintln!("hop: failed to run {bin}: {e}");
+            Some(Action::Connect(name)) => {
+                if let Err(e) = Command::new(&bin).arg(&name).status() {
+                    eprintln!("hop: failed to run {bin}: {e}");
+                }
             }
+            // Jump to the last matching Host line in the file that defines it.
+            Some(Action::Edit(host)) => {
+                let status = Command::new("nvim")
+                    .arg("+normal! G")
+                    .arg(format!("+?{}?", hosts::vim_pattern(&host.name)))
+                    .arg(&host.file)
+                    .status();
+                if let Err(e) = status {
+                    eprintln!("hop: failed to run nvim: {e}");
+                }
+                app.hosts = hosts::load(&path);
+            }
+            None => {}
         }
     }
     Ok(())
 }
 
-fn run(term: &mut ratatui::DefaultTerminal, app: &mut App) -> Result<Option<String>> {
+enum Action {
+    Connect(String),
+    Edit(Host),
+}
+
+fn run(term: &mut ratatui::DefaultTerminal, app: &mut App) -> Result<Option<Action>> {
     loop {
         term.draw(|f| ui::draw(f, app))?;
         let ev = event::read()?;
@@ -60,9 +80,14 @@ fn run(term: &mut ratatui::DefaultTerminal, app: &mut App) -> Result<Option<Stri
                     app.quit = true;
                     return Ok(None);
                 }
+                (KeyCode::Char('e'), KeyModifiers::CONTROL) => {
+                    if let Some(h) = app.filtered().get(app.selected) {
+                        return Ok(Some(Action::Edit((*h).clone())));
+                    }
+                }
                 (KeyCode::Enter, _) => {
                     if let Some(h) = app.filtered().get(app.selected) {
-                        return Ok(Some(h.name.clone()));
+                        return Ok(Some(Action::Connect(h.name.clone())));
                     }
                 }
                 (KeyCode::Down, _) | (KeyCode::Char('n'), KeyModifiers::CONTROL) => app.selected = (app.selected + 1).min(n.saturating_sub(1)),
@@ -78,7 +103,7 @@ fn run(term: &mut ratatui::DefaultTerminal, app: &mut App) -> Result<Option<Stri
                 MouseEventKind::Down(MouseButton::Left) if m.row >= app.list_top => {
                     let i = app.scroll + (m.row - app.list_top) as usize;
                     if let Some(h) = app.filtered().get(i) {
-                        return Ok(Some(h.name.clone()));
+                        return Ok(Some(Action::Connect(h.name.clone())));
                     }
                 }
                 MouseEventKind::ScrollDown => app.selected = (app.selected + 1).min(n.saturating_sub(1)),

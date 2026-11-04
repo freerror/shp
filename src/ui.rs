@@ -60,7 +60,7 @@ pub fn draw(f: &mut Frame, app: &mut App) {
     app.selected = sel;
 
     f.render_widget(
-        Paragraph::new("type to search · ↑/↓ select · Enter/click connect · ^E edit · Esc quit").style(Style::new().fg(DIM)),
+        Paragraph::new("type to search · ↑/↓ select · Enter/click connect · ^O split · ^E edit · Esc quit").style(Style::new().fg(DIM)),
         status,
     );
 }

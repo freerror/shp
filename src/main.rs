@@ -36,7 +36,7 @@ fn main() -> Result<()> {
     while !app.quit {
         let mut terminal = ratatui::init();
         execute!(stdout(), EnableMouseCapture)?;
-        let picked = run(&mut terminal, &mut app);
+        let picked = run(&mut terminal, &mut app, &bin);
         execute!(stdout(), DisableMouseCapture)?;
         ratatui::restore();
         match picked? {
@@ -69,7 +69,7 @@ enum Action {
     Edit(Host),
 }
 
-fn run(term: &mut ratatui::DefaultTerminal, app: &mut App) -> Result<Option<Action>> {
+fn run(term: &mut ratatui::DefaultTerminal, app: &mut App, bin: &str) -> Result<Option<Action>> {
     loop {
         term.draw(|f| ui::draw(f, app))?;
         let ev = event::read()?;
@@ -83,6 +83,16 @@ fn run(term: &mut ratatui::DefaultTerminal, app: &mut App) -> Result<Option<Acti
                 (KeyCode::Char('e'), KeyModifiers::CONTROL) => {
                     if let Some(h) = app.filtered().get(app.selected) {
                         return Ok(Some(Action::Edit((*h).clone())));
+                    }
+                }
+                (KeyCode::Char('o'), KeyModifiers::CONTROL) => {
+                    if let Some(h) = app.filtered().get(app.selected) {
+                        let name = h.name.clone();
+                        // Inside tmux: open to the right and keep hop as a side bar. Otherwise connect in place.
+                        match std::env::var("TMUX_PANE") {
+                            Ok(pane) if std::env::var_os("TMUX").is_some() => split(&pane, bin, &name),
+                            _ => return Ok(Some(Action::Connect(name))),
+                        }
                     }
                 }
                 (KeyCode::Enter, _) => {
@@ -113,4 +123,20 @@ fn run(term: &mut ratatui::DefaultTerminal, app: &mut App) -> Result<Option<Acti
             _ => {}
         }
     }
+}
+
+/// Open `ssh name` to the right of hop. The first connection takes 70% of hop's pane (leaving hop
+/// at ~30%); later ones split the rightmost existing pane, so hop keeps its width.
+fn split(pane: &str, bin: &str, name: &str) {
+    let tmux = |args: &[&str]| Command::new("tmux").args(args).output();
+    let listing = tmux(&["list-panes", "-F", "#{pane_left} #{pane_id}"])
+        .map(|o| String::from_utf8_lossy(&o.stdout).into_owned())
+        .unwrap_or_default();
+    let panes: Vec<(u32, &str)> = listing.lines().filter_map(|l| l.split_once(' ')).filter_map(|(x, id)| Some((x.parse().ok()?, id))).collect();
+    let hop_left = panes.iter().find(|p| p.1 == pane).map_or(0, |p| p.0);
+    let rightmost = panes.iter().filter(|p| p.0 > hop_left).max_by_key(|p| p.0);
+    let _ = match rightmost {
+        Some((_, id)) => tmux(&["split-window", "-h", "-t", id, "--", bin, name]),
+        None => tmux(&["split-window", "-h", "-l", "70%", "-t", pane, "--", bin, name]),
+    };
 }

@@ -149,7 +149,7 @@ fn run(term: &mut ratatui::DefaultTerminal, app: &mut App, bin: &str) -> Result<
                     let hit = ui::clicked_entry(app.list_area, app.scroll, m.column, m.row).filter(|&i| i < n);
                     if let Some(i) = hit { app.selected = i; }
                     if app.list_area.contains((m.column, m.row).into()) {
-                        prompt = Prompt::for_click(button, hit.is_some(), tmux_pane().is_some());
+                        prompt = Prompt::for_click(button, (m.column, m.row).into(), hit.is_some(), tmux_pane().is_some());
                     }
                 }
                 MouseEventKind::ScrollDown => app.selected = (app.selected + 1).min(n.saturating_sub(1)),

@@ -2,7 +2,7 @@ use crate::ui::{HEADING, selection_style};
 use ratatui::{
     Frame,
     crossterm::event::{Event, KeyCode, KeyEventKind, MouseButton, MouseEventKind},
-    layout::Rect,
+    layout::{Position, Rect},
     style::Stylize,
     text::Line,
     widgets::{Block, Clear, Paragraph},
@@ -36,11 +36,12 @@ pub enum Response {
 pub struct Prompt {
     choices: &'static [Choice],
     selected: usize,
+    anchor: Position,
     rows: Rect,
 }
 
 impl Prompt {
-    pub fn for_click(button: MouseButton, host: bool, tmux: bool) -> Option<Self> {
+    pub fn for_click(button: MouseButton, anchor: Position, host: bool, tmux: bool) -> Option<Self> {
         use Choice::*;
         let choices: &'static [Choice] = match (button, host, tmux) {
             (MouseButton::Left, true, true) => &[Dedicated, Tmux],
@@ -52,20 +53,24 @@ impl Prompt {
         Some(Self {
             choices,
             selected: 0,
+            anchor,
             rows: Rect::default(),
         })
     }
 
-    pub fn draw(&mut self, f: &mut Frame) {
-        let screen = f.area();
+    fn bounds(&self, screen: Rect) -> Rect {
         let width = screen.width.min(22);
         let height = screen.height.min(self.choices.len() as u16 + 2);
-        let area = Rect::new(
-            screen.x + (screen.width - width) / 2,
-            screen.y + (screen.height - height) / 2,
+        Rect::new(
+            self.anchor.x.clamp(screen.x, screen.right() - width),
+            self.anchor.y.clamp(screen.y, screen.bottom() - height),
             width,
             height,
-        );
+        )
+    }
+
+    pub fn draw(&mut self, f: &mut Frame) {
+        let area = self.bounds(f.area());
         let block = Block::bordered().border_style(HEADING).title(" Actions ".fg(HEADING).bold());
         self.rows = block.inner(area);
         let lines: Vec<_> = self
@@ -115,28 +120,38 @@ mod tests {
     fn menu_choices_depend_on_target_and_tmux() {
         use Choice::*;
         use MouseButton::*;
+        let pos = Position::new(10, 5);
         assert_eq!(
-            Prompt::for_click(Left, true, true).unwrap().choices,
+            Prompt::for_click(Left, pos, true, true).unwrap().choices,
             &[Dedicated, Tmux]
         );
         assert_eq!(
-            Prompt::for_click(Left, true, false).unwrap().choices,
+            Prompt::for_click(Left, pos, true, false).unwrap().choices,
             &[Dedicated]
         );
-        assert!(Prompt::for_click(Left, false, true).is_none());
+        assert!(Prompt::for_click(Left, pos, false, true).is_none());
         assert_eq!(
-            Prompt::for_click(Right, true, false).unwrap().choices,
+            Prompt::for_click(Right, pos, true, false).unwrap().choices,
             &[Edit, Add]
         );
         assert_eq!(
-            Prompt::for_click(Right, false, false).unwrap().choices,
+            Prompt::for_click(Right, pos, false, false).unwrap().choices,
             &[Add]
         );
     }
 
     #[test]
+    fn menu_stays_at_click_or_moves_just_enough_to_fit() {
+        let pos = Position::new(30, 15);
+        let menu = Prompt::for_click(MouseButton::Left, pos, true, true).unwrap();
+        assert_eq!(menu.bounds(Rect::new(2, 3, 80, 24)), Rect::new(30, 15, 22, 4));
+        assert_eq!(menu.bounds(Rect::new(2, 3, 40, 14)), Rect::new(20, 13, 22, 4));
+        assert_eq!(menu.bounds(Rect::new(2, 3, 10, 2)), Rect::new(2, 3, 10, 2));
+    }
+
+    #[test]
     fn clicking_second_option_chooses_it_and_clicking_outside_dismisses() {
-        let mut menu = Prompt::for_click(MouseButton::Right, true, false).unwrap();
+        let mut menu = Prompt::for_click(MouseButton::Right, Position::new(1, 1), true, false).unwrap();
         menu.rows = Rect::new(2, 2, 10, 2);
         let click = |row| {
             Event::Mouse(MouseEvent {

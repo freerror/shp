@@ -24,7 +24,7 @@ pub fn clicked_entry(area: Rect, scroll: usize, col: u16, row: u16) -> Option<us
     offset.is_multiple_of(ENTRY_STRIDE).then_some(scroll + offset / ENTRY_STRIDE)
 }
 
-pub fn draw(f: &mut Frame, app: &mut App) {
+pub fn draw(f: &mut Frame, app: &mut App, searching: bool) {
     let [title, search, list, status] =
         Layout::vertical([Constraint::Length(1), Constraint::Length(3), Constraint::Min(3), Constraint::Length(1)]).areas(f.area());
 
@@ -33,7 +33,7 @@ pub fn draw(f: &mut Frame, app: &mut App) {
     let block = Block::bordered().border_type(BorderType::Rounded).border_style(Style::new().fg(ACCENT)).title(" Search ");
     let inner = block.inner(search);
     f.render_widget(Paragraph::new(app.query.value()).block(block), search);
-    f.set_cursor_position((inner.x + app.query.visual_cursor() as u16, inner.y));
+    if searching { f.set_cursor_position((inner.x + app.query.visual_cursor() as u16, inner.y)); }
 
     let hosts = app.filtered();
     let n = hosts.len();
@@ -73,7 +73,7 @@ pub fn draw(f: &mut Frame, app: &mut App) {
     app.selected = sel;
 
     f.render_widget(
-        Paragraph::new("type to search · ↑/↓ select · Enter/click open in split · ^O connect here · ^E edit · Esc quit").style(Style::new().fg(DIM)),
+        Paragraph::new("type to search · ↑/↓ select · Enter connect · left click open options · right click edit/add · Esc quit").style(Style::new().fg(DIM)),
         status,
     );
 }

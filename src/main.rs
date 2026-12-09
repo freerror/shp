@@ -1,4 +1,5 @@
 mod hosts;
+mod prompt;
 mod ui;
 
 use anyhow::Result;
@@ -58,6 +59,12 @@ fn main() -> Result<()> {
                 }
                 app.hosts = hosts::load(&path);
             }
+            Some(Action::Add) => {
+                if let Err(e) = Command::new("nvim").arg(&path).status() {
+                    eprintln!("shp: failed to run nvim: {e}");
+                }
+                app.hosts = hosts::load(&path);
+            }
             None => {}
         }
     }
@@ -67,12 +74,38 @@ fn main() -> Result<()> {
 enum Action {
     Connect(String),
     Edit(Host),
+    Add,
 }
 
 fn run(term: &mut ratatui::DefaultTerminal, app: &mut App, bin: &str) -> Result<Option<Action>> {
+    use prompt::{Choice, Prompt};
+    let mut prompt: Option<Prompt> = None;
     loop {
-        term.draw(|f| ui::draw(f, app))?;
+        term.draw(|f| {
+            ui::draw(f, app, prompt.is_none());
+            if let Some(menu) = &mut prompt { menu.draw(f); }
+        })?;
         let ev = event::read()?;
+        if let Some(menu) = &mut prompt {
+            match menu.handle(ev) {
+                prompt::Response::Choose(choice) => {
+                    let host = app.filtered().get(app.selected).copied().cloned();
+                    prompt = None;
+                    match (choice, host) {
+                        (Choice::Dedicated, Some(h)) => return Ok(Some(Action::Connect(h.name))),
+                        (Choice::Tmux, Some(h)) => {
+                            if let Some(pane) = tmux_pane() { split(&pane, bin, &h.name); }
+                        }
+                        (Choice::Edit, Some(h)) => return Ok(Some(Action::Edit(h))),
+                        (Choice::Add, _) => return Ok(Some(Action::Add)),
+                        _ => {}
+                    }
+                }
+                prompt::Response::Dismiss => prompt = None,
+                prompt::Response::Stay => {}
+            }
+            continue;
+        }
         let n = app.filtered().len();
         match ev {
             Event::Key(k) if k.kind != KeyEventKind::Release => match (k.code, k.modifiers) {
@@ -110,13 +143,11 @@ fn run(term: &mut ratatui::DefaultTerminal, app: &mut App, bin: &str) -> Result<
                 }
             },
             Event::Mouse(m) => match m.kind {
-                MouseEventKind::Down(MouseButton::Left) => {
-                    let Some(i) = ui::clicked_entry(app.list_area, app.scroll, m.column, m.row) else { continue };
-                    if let Some(h) = app.filtered().get(i) {
-                        let name = h.name.clone();
-                        if let Some(a) = open(&name, bin) {
-                            return Ok(Some(a));
-                        }
+                MouseEventKind::Down(button @ (MouseButton::Left | MouseButton::Right)) => {
+                    let hit = ui::clicked_entry(app.list_area, app.scroll, m.column, m.row).filter(|&i| i < n);
+                    if let Some(i) = hit { app.selected = i; }
+                    if app.list_area.contains((m.column, m.row).into()) {
+                        prompt = Prompt::for_click(button, hit.is_some(), tmux_pane().is_some());
                     }
                 }
                 MouseEventKind::ScrollDown => app.selected = (app.selected + 1).min(n.saturating_sub(1)),
@@ -128,10 +159,15 @@ fn run(term: &mut ratatui::DefaultTerminal, app: &mut App, bin: &str) -> Result<
     }
 }
 
+fn tmux_pane() -> Option<String> {
+    std::env::var_os("TMUX")?;
+    std::env::var("TMUX_PANE").ok()
+}
+
 /// Inside tmux, open `name` in the splits and return None; otherwise fall back to connecting in place.
 fn open(name: &str, bin: &str) -> Option<Action> {
-    match std::env::var("TMUX_PANE") {
-        Ok(pane) if std::env::var_os("TMUX").is_some() => {
+    match tmux_pane() {
+        Some(pane) => {
             split(&pane, bin, name);
             None
         }

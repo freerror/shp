@@ -30,9 +30,9 @@ impl App {
 }
 
 fn main() -> Result<()> {
-    let path = std::env::var_os("HOP_CONFIG").map(Into::into).unwrap_or_else(hosts::default_path);
+    let path = std::env::var_os("SHP_CONFIG").map(Into::into).unwrap_or_else(hosts::default_path);
     let mut app = App { hosts: hosts::load(&path), query: Input::default(), selected: 0, list_top: 0, scroll: 0, quit: false };
-    let bin = std::env::var("HOP_SSH").unwrap_or_else(|_| "ssh".into());
+    let bin = std::env::var("SHP_SSH").unwrap_or_else(|_| "ssh".into());
     while !app.quit {
         let mut terminal = ratatui::init();
         execute!(stdout(), EnableMouseCapture)?;
@@ -43,7 +43,7 @@ fn main() -> Result<()> {
             // Run ssh in the foreground; when it exits we come back to the list.
             Some(Action::Connect(name)) => {
                 if let Err(e) = Command::new(&bin).arg(&name).status() {
-                    eprintln!("hop: failed to run {bin}: {e}");
+                    eprintln!("shp: failed to run {bin}: {e}");
                 }
             }
             // Jump to the last matching Host line in the file that defines it.
@@ -54,7 +54,7 @@ fn main() -> Result<()> {
                     .arg(&host.file)
                     .status();
                 if let Err(e) = status {
-                    eprintln!("hop: failed to run nvim: {e}");
+                    eprintln!("shp: failed to run nvim: {e}");
                 }
                 app.hosts = hosts::load(&path);
             }
@@ -85,7 +85,7 @@ fn run(term: &mut ratatui::DefaultTerminal, app: &mut App, bin: &str) -> Result<
                         return Ok(Some(Action::Edit((*h).clone())));
                     }
                 }
-                // Ctrl+O: connect exclusively, in hop's own pane.
+                // Ctrl+O: connect exclusively, in shp's own pane.
                 (KeyCode::Char('o'), KeyModifiers::CONTROL) => {
                     if let Some(h) = app.filtered().get(app.selected) {
                         return Ok(Some(Action::Connect(h.name.clone())));
@@ -157,13 +157,13 @@ fn list_panes() -> Vec<Pane> {
         .collect()
 }
 
-/// Open `ssh name` to the right of hop. The first connection takes 70% of hop's pane (leaving hop
+/// Open `ssh name` to the right of shp. The first connection takes 70% of shp's pane (leaving shp
 /// at ~30%); later ones stack below the last ssh pane, then the column is evened out.
 fn split(pane: &str, bin: &str, name: &str) {
     let tmux = |args: &[&str]| Command::new("tmux").args(args).output();
     let panes = list_panes();
-    let hop_left = panes.iter().find(|p| p.id == pane).map_or(0, |p| p.left);
-    let Some(col_left) = panes.iter().filter(|p| p.left > hop_left).map(|p| p.left).min() else {
+    let shp_left = panes.iter().find(|p| p.id == pane).map_or(0, |p| p.left);
+    let Some(col_left) = panes.iter().filter(|p| p.left > shp_left).map(|p| p.left).min() else {
         let _ = tmux(&["split-window", "-h", "-l", "70%", "-t", pane, "--", bin, name]);
         return;
     };

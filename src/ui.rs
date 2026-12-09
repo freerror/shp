@@ -14,7 +14,7 @@ pub fn draw(f: &mut Frame, app: &mut App) {
     let [title, search, list, status] =
         Layout::vertical([Constraint::Length(1), Constraint::Length(3), Constraint::Min(3), Constraint::Length(1)]).areas(f.area());
 
-    f.render_widget(Paragraph::new("hop - SSH session manager").centered().bold(), title);
+    f.render_widget(Paragraph::new("shp - SSH session manager").centered().bold(), title);
 
     let block = Block::bordered().border_type(BorderType::Rounded).border_style(Style::new().fg(ACCENT)).title(" Search ");
     let inner = block.inner(search);

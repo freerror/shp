@@ -129,7 +129,7 @@ mod tests {
 
     #[test]
     fn parses_hosts_skips_wildcards() {
-        let dir = std::env::temp_dir().join(format!("hop-test-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("shp-test-{}", std::process::id()));
         fs::create_dir_all(&dir).unwrap();
         let f = dir.join("config");
         fs::write(&f, "Host *\n  User x\nHost web db\n  HostName 10.0.0.1\n  User root\n  Port 2222\nHost !bad foo*\nHost zed\n").unwrap();

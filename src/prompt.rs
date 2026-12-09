@@ -1,3 +1,4 @@
+use crate::ui::{HEADING, selection_style};
 use ratatui::{
     Frame,
     crossterm::event::{Event, KeyCode, KeyEventKind, MouseButton, MouseEventKind},
@@ -65,7 +66,7 @@ impl Prompt {
             width,
             height,
         );
-        let block = Block::bordered().title(" Actions ");
+        let block = Block::bordered().border_style(HEADING).title(" Actions ".fg(HEADING).bold());
         self.rows = block.inner(area);
         let lines: Vec<_> = self
             .choices
@@ -74,7 +75,7 @@ impl Prompt {
             .map(|(i, choice)| {
                 let line = Line::from(choice.label());
                 if i == self.selected {
-                    line.reversed()
+                    line.style(selection_style())
                 } else {
                     line
                 }

@@ -1,5 +1,7 @@
 mod hosts;
 mod prompt;
+mod grid;
+use grid::split;
 mod ui;
 
 use anyhow::Result;
@@ -172,48 +174,5 @@ fn open(name: &str, bin: &str) -> Option<Action> {
             None
         }
         _ => Some(Action::Connect(name.into())),
-    }
-}
-
-struct Pane {
-    id: String,
-    left: u32,
-    top: u32,
-    height: u32,
-}
-
-fn list_panes() -> Vec<Pane> {
-    let out = Command::new("tmux").args(["list-panes", "-F", "#{pane_id} #{pane_left} #{pane_top} #{pane_height}"]).output();
-    let text = out.map(|o| String::from_utf8_lossy(&o.stdout).into_owned()).unwrap_or_default();
-    text.lines()
-        .filter_map(|l| {
-            let mut f = l.split(' ');
-            Some(Pane { id: f.next()?.into(), left: f.next()?.parse().ok()?, top: f.next()?.parse().ok()?, height: f.next()?.parse().ok()? })
-        })
-        .collect()
-}
-
-/// Open `ssh name` to the right of shp. The first connection takes 70% of shp's pane (leaving shp
-/// at ~30%); later ones stack below the last ssh pane, then the column is evened out.
-fn split(pane: &str, bin: &str, name: &str) {
-    let tmux = |args: &[&str]| Command::new("tmux").args(args).output();
-    let panes = list_panes();
-    let shp_left = panes.iter().find(|p| p.id == pane).map_or(0, |p| p.left);
-    let Some(col_left) = panes.iter().filter(|p| p.left > shp_left).map(|p| p.left).min() else {
-        let _ = tmux(&["split-window", "-h", "-l", "70%", "-t", pane, "--", bin, name]);
-        return;
-    };
-    let Some(last) = panes.iter().filter(|p| p.left == col_left).max_by_key(|p| p.top) else { return };
-    let _ = tmux(&["split-window", "-v", "-t", &last.id, "--", bin, name]);
-
-    // Equalise heights in the ssh column (n panes plus n-1 borders).
-    let mut col: Vec<Pane> = list_panes().into_iter().filter(|p| p.left == col_left).collect();
-    col.sort_by_key(|p| p.top);
-    let n = col.len() as u32;
-    let usable = col.iter().map(|p| p.height).sum::<u32>();
-    let (each, extra) = (usable / n, usable % n);
-    for (i, p) in col.iter().enumerate().take(col.len().saturating_sub(1)) {
-        let h = each + u32::from((i as u32) < extra);
-        let _ = tmux(&["resize-pane", "-t", &p.id, "-y", &h.to_string()]);
     }
 }

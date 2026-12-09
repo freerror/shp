@@ -19,8 +19,8 @@ pub enum Choice {
 impl Choice {
     fn label(self) -> &'static str {
         match self {
-            Self::Dedicated => "Open dedicated",
-            Self::Tmux => "Open in tmux",
+            Self::Dedicated => "Open",
+            Self::Tmux => "Split right",
             Self::Edit => "Edit",
             Self::Add => "Add new",
         }

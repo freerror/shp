@@ -4,7 +4,7 @@ use ratatui::{
     layout::{Constraint, Layout, Position, Rect},
     style::{Color, Style, Stylize},
     text::Line,
-    widgets::{Block, BorderType, Borders, Padding, Paragraph},
+    widgets::{Block, BorderType, Borders, Clear, Padding, Paragraph},
 };
 
 const ACCENT: Color = Color::Cyan;
@@ -34,10 +34,8 @@ pub fn clicked_entry(area: Rect, scroll: usize, col: u16, row: u16) -> Option<us
 }
 
 pub fn draw(f: &mut Frame, app: &mut App, searching: bool) {
-    let [title, search, list, status] =
-        Layout::vertical([Constraint::Length(1), Constraint::Length(3), Constraint::Min(3), Constraint::Length(1)]).areas(f.area());
-
-    f.render_widget(Paragraph::new("shp - SSH session manager").centered().fg(HEADING).bold(), title);
+    let [search, list, status] =
+        Layout::vertical([Constraint::Length(3), Constraint::Min(3), Constraint::Length(1)]).areas(f.area());
 
     let block = Block::bordered().border_type(BorderType::Rounded).border_style(Style::new().fg(ACCENT)).title(" Search ");
     let inner = block.inner(search);
@@ -80,12 +78,25 @@ pub fn draw(f: &mut Frame, app: &mut App, searching: bool) {
 
     f.render_widget(
         Paragraph::new(Line::from(vec![
-            "type".fg(ACCENT), " to search · ".into(), "↑/↓".fg(ACCENT), " select · ".into(),
-            "Enter".fg(ACCENT), " connect · ".into(), "left click".fg(ACCENT), " open options · ".into(),
-            "right click".fg(ACCENT), " edit/add · ".into(), "Esc".fg(ACCENT), " quit".into(),
+            "shp ssh picker".fg(HEADING), " · ".into(), "F1 help".fg(ACCENT),
         ])),
         status,
     );
+}
+
+pub fn draw_help(f: &mut Frame) {
+    let lines = [
+        "Type to filter hosts", "↑ / ↓       Select host", "Enter       Connect", "Ctrl-O      Connect here",
+        "Ctrl-E      Edit host", "Left click  Open options", "Right click Edit or add", "Esc         Quit picker",
+    ];
+    let screen = f.area();
+    let width = screen.width.min(32);
+    let height = screen.height.min(lines.len() as u16 + 2);
+    let area = Rect::new(screen.x + (screen.width - width) / 2, screen.y + (screen.height - height) / 2, width, height);
+    let block = Block::bordered().border_type(BorderType::Rounded).border_style(HEADING)
+        .title(" Help ").title_bottom(" Esc or F1 to close ");
+    f.render_widget(Clear, area);
+    f.render_widget(Paragraph::new(lines.join("\n")).block(block), area);
 }
 
 #[cfg(test)]

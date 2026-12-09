@@ -82,12 +82,24 @@ enum Action {
 fn run(term: &mut ratatui::DefaultTerminal, app: &mut App, bin: &str) -> Result<Option<Action>> {
     use prompt::{Choice, Prompt};
     let mut prompt: Option<Prompt> = None;
+    let mut help = false;
     loop {
         term.draw(|f| {
-            ui::draw(f, app, prompt.is_none());
-            if let Some(menu) = &mut prompt { menu.draw(f); }
+            ui::draw(f, app, prompt.is_none() && !help);
+            if help { ui::draw_help(f); }
+            else if let Some(menu) = &mut prompt { menu.draw(f); }
         })?;
         let ev = event::read()?;
+        if matches!(&ev, Event::Key(k) if k.code == KeyCode::F(1) && k.kind == KeyEventKind::Press) {
+            help = !help;
+            continue;
+        }
+        if help {
+            if matches!(&ev, Event::Key(k) if k.code == KeyCode::Esc && k.kind == KeyEventKind::Press) {
+                help = false;
+            }
+            continue;
+        }
         if let Some(menu) = &mut prompt {
             match menu.handle(ev) {
                 prompt::Response::Choose(choice) => {

@@ -14,7 +14,7 @@ pub struct App {
     pub hosts: Vec<Host>,
     pub query: Input,
     pub selected: usize,
-    pub list_top: u16, // screen row of first list item, set by ui
+    pub list_area: ratatui::layout::Rect, // list interior, set by ui
     pub scroll: usize,
     pub quit: bool,
 }
@@ -31,7 +31,7 @@ impl App {
 
 fn main() -> Result<()> {
     let path = std::env::var_os("SHP_CONFIG").map(Into::into).unwrap_or_else(hosts::default_path);
-    let mut app = App { hosts: hosts::load(&path), query: Input::default(), selected: 0, list_top: 0, scroll: 0, quit: false };
+    let mut app = App { hosts: hosts::load(&path), query: Input::default(), selected: 0, list_area: Default::default(), scroll: 0, quit: false };
     let bin = std::env::var("SHP_SSH").unwrap_or_else(|_| "ssh".into());
     while !app.quit {
         let mut terminal = ratatui::init();
@@ -110,8 +110,8 @@ fn run(term: &mut ratatui::DefaultTerminal, app: &mut App, bin: &str) -> Result<
                 }
             },
             Event::Mouse(m) => match m.kind {
-                MouseEventKind::Down(MouseButton::Left) if m.row >= app.list_top => {
-                    let i = app.scroll + (m.row - app.list_top) as usize;
+                MouseEventKind::Down(MouseButton::Left) => {
+                    let Some(i) = ui::clicked_entry(app.list_area, app.scroll, m.column, m.row) else { continue };
                     if let Some(h) = app.filtered().get(i) {
                         let name = h.name.clone();
                         if let Some(a) = open(&name, bin) {

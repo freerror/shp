@@ -12,6 +12,7 @@ use ratatui::{
 pub enum Choice {
     Dedicated,
     Tmux,
+    RemoteTmux,
     Edit,
     Add,
 }
@@ -21,6 +22,7 @@ impl Choice {
         match self {
             Self::Dedicated => "Open",
             Self::Tmux => "Split right",
+            Self::RemoteTmux => "Open remote tmux",
             Self::Edit => "Edit",
             Self::Add => "Add new",
         }
@@ -44,8 +46,8 @@ impl Prompt {
     pub fn for_click(button: MouseButton, anchor: Position, host: bool, tmux: bool) -> Option<Self> {
         use Choice::*;
         let choices: &'static [Choice] = match (button, host, tmux) {
-            (MouseButton::Left, true, true) => &[Dedicated, Tmux],
-            (MouseButton::Left, true, false) => &[Dedicated],
+            (MouseButton::Left, true, true) => &[Dedicated, Tmux, RemoteTmux],
+            (MouseButton::Left, true, false) => &[Dedicated, RemoteTmux],
             (MouseButton::Right, true, _) => &[Edit, Add],
             (MouseButton::Right, false, _) => &[Add],
             _ => return None,
@@ -123,11 +125,11 @@ mod tests {
         let pos = Position::new(10, 5);
         assert_eq!(
             Prompt::for_click(Left, pos, true, true).unwrap().choices,
-            &[Dedicated, Tmux]
+            &[Dedicated, Tmux, RemoteTmux]
         );
         assert_eq!(
             Prompt::for_click(Left, pos, true, false).unwrap().choices,
-            &[Dedicated]
+            &[Dedicated, RemoteTmux]
         );
         assert!(Prompt::for_click(Left, pos, false, true).is_none());
         assert_eq!(
@@ -144,8 +146,8 @@ mod tests {
     fn menu_stays_at_click_or_moves_just_enough_to_fit() {
         let pos = Position::new(30, 15);
         let menu = Prompt::for_click(MouseButton::Left, pos, true, true).unwrap();
-        assert_eq!(menu.bounds(Rect::new(2, 3, 80, 24)), Rect::new(30, 15, 22, 4));
-        assert_eq!(menu.bounds(Rect::new(2, 3, 40, 14)), Rect::new(20, 13, 22, 4));
+        assert_eq!(menu.bounds(Rect::new(2, 3, 80, 24)), Rect::new(30, 15, 22, 5));
+        assert_eq!(menu.bounds(Rect::new(2, 3, 40, 14)), Rect::new(20, 12, 22, 5));
         assert_eq!(menu.bounds(Rect::new(2, 3, 10, 2)), Rect::new(2, 3, 10, 2));
     }
 

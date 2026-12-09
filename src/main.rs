@@ -49,6 +49,11 @@ fn main() -> Result<()> {
                     eprintln!("shp: failed to run {bin}: {e}");
                 }
             }
+            Some(Action::RemoteTmux(name)) => {
+                if let Err(e) = Command::new(&bin).args(["-t", "--", &name, REMOTE_TMUX]).status() {
+                    eprintln!("shp: failed to run {bin}: {e}");
+                }
+            }
             // Jump to the last matching Host line in the file that defines it.
             Some(Action::Edit(host)) => {
                 let status = Command::new("nvim")
@@ -73,8 +78,12 @@ fn main() -> Result<()> {
     Ok(())
 }
 
+// Probe only after the user chooses this action, on the same SSH connection used to attach.
+const REMOTE_TMUX: &str = r#"exec sh -c 'if tmux has-session 2>/dev/null; then exec tmux attach-session; fi; echo "shp: no remote tmux session; opening a shell"; exec "${SHELL:-/bin/sh}" -l'"#;
+
 enum Action {
     Connect(String),
+    RemoteTmux(String),
     Edit(Host),
     Add,
 }
@@ -110,6 +119,7 @@ fn run(term: &mut ratatui::DefaultTerminal, app: &mut App, bin: &str) -> Result<
                         (Choice::Tmux, Some(h)) => {
                             if let Some(pane) = tmux_pane() { split(&pane, bin, &h.name); }
                         }
+                        (Choice::RemoteTmux, Some(h)) => return Ok(Some(Action::RemoteTmux(h.name))),
                         (Choice::Edit, Some(h)) => return Ok(Some(Action::Edit(h))),
                         (Choice::Add, _) => return Ok(Some(Action::Add)),
                         _ => {}

@@ -42,14 +42,14 @@ pub fn draw(f: &mut Frame, area: Rect, app: &mut App, hosts: &[&crate::hosts::Ho
     let [search, list, status] =
         Layout::vertical([Constraint::Length(3), Constraint::Min(3), Constraint::Length(1)]).areas(area);
 
-    let block = Block::bordered().border_type(BorderType::Rounded).border_style(Style::new().fg(ACCENT)).title(" Search ");
+    let block = Block::bordered().border_type(BorderType::Thick).border_style(Style::new().fg(ACCENT)).title(" Search ");
     let inner = block.inner(search);
     f.render_widget(Paragraph::new(app.query.value()).fg(ACCENT).block(block), search);
     if searching { f.set_cursor_position((inner.x + app.query.visual_cursor() as u16, inner.y)); }
 
     let n = hosts.len();
     let sel = app.selected.min(n.saturating_sub(1));
-    let frame = Block::bordered().border_type(BorderType::Rounded).border_style(Style::new().fg(TARGET)).title(format!(" Hosts ({n}) "));
+    let frame = Block::bordered().border_type(BorderType::Thick).border_style(Style::new().fg(TARGET)).title(format!(" Hosts ({n}) "));
     let area = frame.inner(list);
     let h = visible_entries(area);
     // Keep the selection in view.
@@ -66,10 +66,11 @@ pub fn draw(f: &mut Frame, area: Rect, app: &mut App, hosts: &[&crate::hosts::Ho
     let height = button_height(area);
     for (row, host) in hosts.iter().skip(scroll).take(h).enumerate() {
         let bounds = Rect::new(area.x, area.y + row as u16 * height, area.width, height);
-        let fill = if scroll + row == sel { Style::new().black().on_yellow() } else { Style::default() };
+        let selected = scroll + row == sel;
+        let fill = if selected { Style::new().black().bg(ACCENT) } else { Style::default() };
         let borders = if height == BUTTON_HEIGHT { Borders::ALL } else { Borders::LEFT | Borders::RIGHT };
         let button = Block::default().borders(borders).style(fill)
-            .border_style(Style::new().fg(ACCENT).patch(fill))
+            .border_style(Style::new().fg(ACCENT).bg(Color::Reset))
             .padding(Padding::horizontal(1));
         let [alias, target] = Layout::horizontal([Constraint::Ratio(1, 2); 2]).areas(button.inner(bounds));
         f.render_widget(button, bounds);
@@ -118,7 +119,7 @@ mod tests {
     }
 
     #[test]
-    fn selected_button_is_filled_through_all_four_square_corners() {
+    fn selection_fills_only_the_interior_in_the_outline_color() {
         use crate::hosts::Host;
         use ratatui::{Terminal, backend::TestBackend};
 
@@ -140,8 +141,10 @@ mod tests {
                 for y in top..=bottom {
                     for x in area.x..area.right() {
                         let cell = &buffer[(x, y)];
-                        if usize::from(row) == selected {
-                            assert_eq!((cell.fg, cell.bg), (Color::Black, Color::Yellow));
+                        if y == top || y == bottom || x == area.x || x == area.right() - 1 {
+                            assert_eq!((cell.fg, cell.bg), (ACCENT, Color::Reset));
+                        } else if usize::from(row) == selected {
+                            assert_eq!((cell.fg, cell.bg), (Color::Black, ACCENT));
                         } else {
                             assert_eq!(cell.bg, Color::Reset);
                         }

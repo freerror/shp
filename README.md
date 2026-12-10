@@ -30,6 +30,10 @@ Press `Ctrl-E` or right-click a host and choose **Edit** to jump to its entry in
 
 Press `F1` for help. `Esc` closes a menu or help screen, or quits from the host list.
 
+## Screenshot demo
+
+Run `./scripts/screenshot-demo.sh` as a non-root user with Cargo, Python 3 and the OpenSSH client and server installed. The picker shows 12 fictional host aliases instead of your SSH config. Each uses a temporary key to connect to the same loopback server and display a demo message rather than a shell. Press Enter to end a connection and `Esc` in the picker to stop the demo and remove its keys. For a screenshot showing all 12 hosts, use a terminal at least 42 rows tall.
+
 ## Configuration
 
 - `SHP_CONFIG`: read the host list from a different SSH config file. This does not change which config `ssh` uses to connect.

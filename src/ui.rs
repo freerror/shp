@@ -82,7 +82,8 @@ pub fn draw(f: &mut Frame, area: Rect, app: &mut App, hosts: &[&crate::hosts::Ho
     for (row, host) in hosts.iter().skip(scroll).take(h).enumerate() {
         let bounds = Rect::new(area.x, area.y + row as u16 * height, area.width, height);
         let selected = scroll + row == sel;
-        let fill = if selected { Style::new().black().bg(ACCENT) } else { Style::default() };
+        // Some terminals render bold black as bright gray, losing contrast on cyan.
+        let fill = if selected { Style::new().black().bg(ACCENT).not_bold() } else { Style::default() };
         let borders = if height == BUTTON_HEIGHT { Borders::ALL } else { Borders::LEFT | Borders::RIGHT };
         let button = Block::default().borders(borders).style(fill)
             .border_style(Style::new().fg(ACCENT).bg(Color::Reset))
@@ -170,7 +171,7 @@ mod tests {
     #[test]
     fn selection_fills_only_the_interior_in_the_outline_color() {
         use crate::hosts::Host;
-        use ratatui::{Terminal, backend::TestBackend};
+        use ratatui::{Terminal, backend::TestBackend, style::Modifier};
 
         let mut terminal = Terminal::new(TestBackend::new(40, 12)).unwrap();
         let hosts = ["web", "db"].map(|name| Host { name: name.into(), ..Host::default() });
@@ -194,6 +195,7 @@ mod tests {
                             assert_eq!((cell.fg, cell.bg), (ACCENT, Color::Reset));
                         } else if usize::from(row) == selected {
                             assert_eq!((cell.fg, cell.bg), (Color::Black, ACCENT));
+                            assert!(!cell.modifier.intersects(Modifier::BOLD | Modifier::DIM));
                         } else {
                             assert_eq!(cell.bg, Color::Reset);
                         }

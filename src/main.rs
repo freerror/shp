@@ -87,8 +87,8 @@ fn run(term: &mut ratatui::DefaultTerminal, app: &mut App, hosts: &[Host], bin: 
     let cell_width = std::env::var("SHP_CELL_WIDTH").ok().and_then(|s| s.parse::<u16>().ok());
     loop {
         term.draw(|f| {
-            let area = ui::content_area(f.area(), cell_width);
-            ui::draw(f, area, app, &matches, prompt.is_none() && !help);
+            let (area, show_target) = ui::content_layout(f.area(), cell_width);
+            ui::draw(f, area, app, &matches, prompt.is_none() && !help, show_target);
             if help { ui::draw_help(f, area); }
             else if let Some(menu) = &mut prompt { menu.draw(f, area); }
         })?;

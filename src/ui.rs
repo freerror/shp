@@ -3,7 +3,7 @@ use ratatui::{
     Frame,
     layout::{Constraint, Layout, Position, Rect},
     style::{Color, Style, Stylize},
-    text::Line,
+    text::{Line, Span},
     widgets::{Block, BorderType, Borders, Clear, Padding, Paragraph},
 };
 
@@ -33,12 +33,23 @@ pub fn clicked_entry(area: Rect, scroll: usize, col: u16, row: u16) -> Option<us
     (index < visible_entries(area)).then_some(scroll + index)
 }
 
-pub fn content_area(screen: Rect, cell_width: Option<u16>) -> Rect {
-    let columns = 700 / cell_width.filter(|&px| px > 0).unwrap_or(8);
-    screen.centered_horizontally(Constraint::Max(columns))
+pub fn content_layout(screen: Rect, cell_width: Option<u16>) -> (Rect, bool) {
+    const MAX_PX: u16 = 700;
+    let px = cell_width.filter(|&px| px > 0).unwrap_or(8);
+    let area = screen.centered_horizontally(Constraint::Max(MAX_PX / px));
+    (area, area.width > (MAX_PX - 250) / px)
 }
 
-pub fn draw(f: &mut Frame, area: Rect, app: &mut App, hosts: &[&crate::hosts::Host], searching: bool) {
+fn draw_label(f: &mut Frame, mut area: Rect, label: Span) {
+    if area.width > 0 && label.width() > usize::from(area.width) {
+        area.width -= 1;
+        let end = Rect::new(area.right(), area.y, 1, area.height);
+        f.render_widget(Span::styled("…", label.style), end);
+    }
+    f.render_widget(label, area);
+}
+
+pub fn draw(f: &mut Frame, area: Rect, app: &mut App, hosts: &[&crate::hosts::Host], searching: bool, show_target: bool) {
     let [search, list, status] =
         Layout::vertical([Constraint::Length(3), Constraint::Min(3), Constraint::Length(1)]).areas(area);
 
@@ -76,10 +87,14 @@ pub fn draw(f: &mut Frame, area: Rect, app: &mut App, hosts: &[&crate::hosts::Ho
         let button = Block::default().borders(borders).style(fill)
             .border_style(Style::new().fg(ACCENT).bg(Color::Reset))
             .padding(Padding::horizontal(1));
-        let [alias, target] = Layout::horizontal([Constraint::Ratio(1, 2); 2]).areas(button.inner(bounds));
+        let inner = button.inner(bounds);
         f.render_widget(button, bounds);
-        f.render_widget(Paragraph::new(host.name.as_str()).style(Style::new().fg(ACCENT).bold().patch(fill)), alias);
-        f.render_widget(Paragraph::new(host.target()).style(Style::new().fg(TARGET).patch(fill)), target);
+        let alias = if show_target {
+            let [alias, target] = Layout::horizontal([Constraint::Fill(1); 2]).spacing(2).areas(inner);
+            draw_label(f, target, Span::styled(host.target(), Style::new().fg(TARGET).patch(fill)));
+            alias
+        } else { inner };
+        draw_label(f, alias, Span::styled(host.name.as_str(), Style::new().fg(ACCENT).bold().patch(fill)));
     }
     app.scroll = scroll;
     app.list_area = area;
@@ -114,12 +129,42 @@ mod tests {
     #[test]
     fn content_is_centered_and_capped_to_whole_cells() {
         let screen = Rect::new(2, 3, 120, 24);
-        assert_eq!(content_area(screen, Some(10)), Rect::new(27, 3, 70, 24));
-        assert_eq!(content_area(screen, Some(5)), screen);
-        let default = content_area(screen, None);
+        assert_eq!(content_layout(screen, Some(10)), (Rect::new(27, 3, 70, 24), true));
+        assert_eq!(content_layout(screen, Some(5)), (screen, true));
+        let (default, show_target) = content_layout(screen, None);
+        assert!(show_target);
         assert_eq!(default.width, 87);
         assert!((default.x - screen.x).abs_diff(screen.right() - default.right()) <= 1);
-        assert_eq!(content_area(screen, Some(0)), default);
+        assert_eq!(content_layout(screen, Some(0)), (default, true));
+        for (px, cutoff) in [(None, 56), (Some(10), 45)] {
+            assert!(!content_layout(Rect::new(0, 0, cutoff, 24), px).1);
+            assert!(content_layout(Rect::new(0, 0, cutoff + 1, 24), px).1);
+        }
+    }
+
+    #[test]
+    fn narrow_rows_give_the_target_column_back_to_the_alias() {
+        use crate::hosts::Host;
+        use ratatui::{Terminal, backend::TestBackend};
+
+        let host = Host { name: "a".repeat(50), hostname: "b".repeat(50), ..Host::default() };
+        for width in [56, 57] {
+            let mut term = Terminal::new(TestBackend::new(width, 12)).unwrap();
+            let mut app = App::default();
+            term.draw(|f| {
+                let (area, show_target) = content_layout(f.area(), None);
+                draw(f, area, &mut app, &[&host], false, show_target);
+            }).unwrap();
+            let buf = term.backend().buffer();
+            let row: String = (0..width).map(|x| buf[(x, app.list_area.y + 1)].symbol()).collect();
+            if width == 56 {
+                assert!(row.contains(&host.name)); // exact fit; no ellipsis
+                assert!(!row.contains(['…', 'b']));
+            } else {
+                assert!(row.contains("a…  b"));
+                assert!(row.contains("b…"));
+            }
+        }
     }
 
     #[test]
@@ -132,7 +177,7 @@ mod tests {
         let mut app = App::default();
         for selected in 0..2 {
             app.selected = selected;
-            terminal.draw(|f| draw(f, f.area(), &mut app, &[&hosts[0], &hosts[1]], false)).unwrap();
+            terminal.draw(|f| draw(f, f.area(), &mut app, &[&hosts[0], &hosts[1]], false, true)).unwrap();
             let buffer = terminal.backend().buffer();
             let area = app.list_area;
             for row in 0..2 {

@@ -45,7 +45,10 @@ pub fn draw(f: &mut Frame, area: Rect, app: &mut App, hosts: &[&crate::hosts::Ho
     let block = Block::bordered().border_type(BorderType::Thick).border_style(Style::new().fg(ACCENT)).title(" Search ");
     let inner = block.inner(search);
     f.render_widget(Paragraph::new(app.query.value()).fg(ACCENT).block(block), search);
-    if searching { f.set_cursor_position((inner.x + app.query.visual_cursor() as u16, inner.y)); }
+    if searching && inner.width > 0 && inner.height > 0 {
+        let offset = app.query.visual_cursor().min(usize::from(inner.width - 1)) as u16;
+        f.set_cursor_position((inner.x + offset, inner.y));
+    }
 
     let n = hosts.len();
     let sel = app.selected.min(n.saturating_sub(1));

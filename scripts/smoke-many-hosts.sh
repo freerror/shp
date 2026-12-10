@@ -20,8 +20,8 @@ trap cleanup EXIT
 trap 'exit 1' HUP INT TERM
 
 port=$(python3 -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])')
-ssh-keygen -q -t ed25519 -N '' -f "$work/client"
-ssh-keygen -q -t ed25519 -N '' -f "$work/server"
+ssh-keygen -q -t ed25519 -N '' -C shp-smoke -f "$work/client"
+ssh-keygen -q -t ed25519 -N '' -C shp-smoke -f "$work/server"
 printf '[127.0.0.1]:%s %s\n' "$port" "$(cut -d ' ' -f 1,2 "$work/server.pub")" > "$work/known_hosts"
 cat > "$work/sshd_config" <<EOF
 ListenAddress 127.0.0.1:$port

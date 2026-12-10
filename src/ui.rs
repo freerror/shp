@@ -42,7 +42,8 @@ pub fn draw(f: &mut Frame, area: Rect, app: &mut App, hosts: &[&crate::hosts::Ho
     let [search, list, status] =
         Layout::vertical([Constraint::Length(3), Constraint::Min(3), Constraint::Length(1)]).areas(area);
 
-    let block = Block::bordered().border_type(BorderType::Thick).border_style(Style::new().fg(ACCENT)).title(" Search ");
+    let block = Block::bordered().border_type(BorderType::Thick).border_style(Style::new().fg(ACCENT))
+        .padding(Padding::left(1)).title(" Search ");
     let inner = block.inner(search);
     f.render_widget(Paragraph::new(app.query.value()).fg(ACCENT).block(block), search);
     if searching && inner.width > 0 && inner.height > 0 {

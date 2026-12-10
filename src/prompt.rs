@@ -4,8 +4,8 @@ use ratatui::{
     crossterm::event::{Event, KeyCode, KeyEventKind, MouseButton, MouseEventKind},
     layout::{Position, Rect},
     style::Stylize,
-    text::Line,
-    widgets::{Block, Clear, Paragraph},
+    text::Span,
+    widgets::{Block, Clear},
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -75,21 +75,12 @@ impl Prompt {
         let area = self.bounds(content);
         let block = Block::bordered().border_style(HEADING).title(" Actions ".fg(HEADING).bold());
         self.rows = block.inner(area);
-        let lines: Vec<_> = self
-            .choices
-            .iter()
-            .enumerate()
-            .map(|(i, choice)| {
-                let line = Line::from(choice.label());
-                if i == self.selected {
-                    line.style(selection_style())
-                } else {
-                    line
-                }
-            })
-            .collect();
         f.render_widget(Clear, area);
-        f.render_widget(Paragraph::new(lines).block(block), area);
+        f.render_widget(block, area);
+        for (i, (choice, row)) in self.choices.iter().zip(self.rows.rows()).enumerate() {
+            let style = if i == self.selected { selection_style() } else { Default::default() };
+            f.render_widget(Span::styled(choice.label(), style), row);
+        }
     }
 
     pub fn handle(&mut self, event: Event) -> Response {

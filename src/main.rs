@@ -91,7 +91,13 @@ fn run(term: &mut ratatui::DefaultTerminal, app: &mut App, hosts: &[Host], bin: 
             if help { ui::draw_help(f, area); }
             else if let Some(menu) = &mut prompt { menu.draw(f, area); }
         })?;
-        let ev = event::read()?;
+        // Mouse capture reports motion even though the picker has no hover or drag actions.
+        let ev = loop {
+            match event::read()? {
+                Event::Mouse(m) if matches!(m.kind, MouseEventKind::Moved | MouseEventKind::Drag(_) | MouseEventKind::Up(_)) => continue,
+                ev => break ev,
+            }
+        };
         if matches!(&ev, Event::Key(k) if k.code == KeyCode::F(1) && k.kind == KeyEventKind::Press) {
             help = !help;
             continue;

@@ -35,7 +35,7 @@ fn main() -> Result<()> {
         match picked? {
             // Run ssh in the foreground; when it exits we come back to the list.
             Some(Action::Connect(name)) => {
-                if let Err(e) = Command::new(&bin).arg(&name).status() {
+                if let Err(e) = Command::new(&bin).arg("--").arg(&name).status() {
                     eprintln!("shp: failed to run {bin}: {e}");
                 }
             }
@@ -44,11 +44,11 @@ fn main() -> Result<()> {
                     eprintln!("shp: failed to run {bin}: {e}");
                 }
             }
-            // Jump to the last matching Host line in the file that defines it.
+            // Pass only a numeric line number to the editor, never config text as a command.
             Some(Action::Edit(host)) => {
                 let status = Command::new("nvim")
-                    .arg("+normal! G")
-                    .arg(format!("+?{}?", hosts::vim_pattern(&host.name)))
+                    .arg(format!("+{}", host.line))
+                    .arg("--")
                     .arg(&host.file)
                     .status();
                 if let Err(e) = status {
@@ -57,7 +57,7 @@ fn main() -> Result<()> {
                 hosts = hosts::load(&path);
             }
             Some(Action::Add) => {
-                if let Err(e) = Command::new("nvim").arg(&path).status() {
+                if let Err(e) = Command::new("nvim").arg("--").arg(&path).status() {
                     eprintln!("shp: failed to run nvim: {e}");
                 }
                 hosts = hosts::load(&path);

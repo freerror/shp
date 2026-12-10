@@ -6,6 +6,7 @@ pub struct Host {
     pub hostname: String,
     pub user: String,
     pub port: String,
+    pub line: usize,
     pub file: PathBuf, // config file the entry was defined in
 }
 
@@ -21,12 +22,6 @@ impl Host {
         }
         s
     }
-}
-
-/// Vim `:?pattern?` that matches a `Host` line containing `name` as a whole word.
-pub fn vim_pattern(name: &str) -> String {
-    let esc: String = name.chars().flat_map(|c| if "\\.*[]~^$?/".contains(c) { vec!['\\', c] } else { vec![c] }).collect();
-    format!(r"^\s*\cHost\s\(.*\s\)\=\zs{esc}\ze\(\s\|$\)")
 }
 
 pub fn filtered<'a>(hosts: &'a [Host], query: &str) -> Vec<&'a Host> {
@@ -48,7 +43,7 @@ pub fn default_path() -> PathBuf {
 pub fn load(path: &Path) -> Vec<Host> {
     let mut out = Vec::new();
     parse(path, &mut out, 0);
-    out.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
+    out.sort_by_cached_key(|h| h.name.to_lowercase());
     out.dedup_by(|a, b| a.name == b.name);
     out
 }
@@ -57,7 +52,7 @@ fn parse(path: &Path, out: &mut Vec<Host>, depth: u8) {
     let Ok(text) = fs::read_to_string(path) else { return };
     // Indices into `out` for the current Host block's concrete names.
     let mut current: Vec<usize> = Vec::new();
-    for line in text.lines() {
+    for (index, line) in text.lines().enumerate() {
         let line = line.trim();
         if line.is_empty() || line.starts_with('#') {
             continue;
@@ -70,10 +65,12 @@ fn parse(path: &Path, out: &mut Vec<Host>, depth: u8) {
             "host" => {
                 current.clear();
                 for pat in val.split_whitespace() {
-                    if pat.contains(['*', '?', '!']) {
+                    if pat.starts_with('#') { break; }
+                    let pat = pat.trim_matches('"');
+                    if pat.is_empty() || pat.starts_with('-') || pat.chars().any(char::is_control) || pat.contains(['*', '?', '!']) {
                         continue;
                     }
-                    out.push(Host { name: pat.trim_matches('"').to_string(), file: path.to_path_buf(), ..Default::default() });
+                    out.push(Host { name: pat.to_string(), line: index + 1, file: path.to_path_buf(), ..Default::default() });
                     current.push(out.len() - 1);
                 }
             }
@@ -141,12 +138,13 @@ mod tests {
     #[test]
     fn parses_hosts_skips_wildcards() {
         let dir = std::env::temp_dir().join(format!("shp-test-{}", std::process::id()));
-        fs::create_dir_all(&dir).unwrap();
+        fs::create_dir(&dir).unwrap();
         let f = dir.join("config");
-        fs::write(&f, "Host *\n  User x\nHost web db\n  HostName 10.0.0.1\n  User root\n  Port 2222\nHost !bad foo*\nHost zed\n").unwrap();
+        fs::write(&f, "Host *\n  User x\nHost web db -invalid # comment\n  HostName 10.0.0.1\n  User root\n  Port 2222\nHost !bad foo*\nHost zed\n").unwrap();
         let h = load(&f);
         let names: Vec<_> = h.iter().map(|h| h.name.as_str()).collect();
         assert_eq!(names, ["db", "web", "zed"]);
+        assert_eq!(h[1].line, 3);
         assert_eq!(h[1].target(), "root@10.0.0.1:2222");
         assert_eq!(filtered(&h, "  ").len(), 3);
         let matches = filtered(&h, "10.0  WEB");

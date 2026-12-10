@@ -2,6 +2,8 @@
 
 `shp` lets you choose an SSH host by alias or hostname without leaving the terminal. It reads `Host` aliases from `~/.ssh/config` and included files, skips wildcard entries, and connects with your `ssh` client.
 
+![shp host picker with fictional loopback hosts on the left and SSH connections in four tmux panes on the right](assets/shp-demo.png)
+
 ## Quick start
 
 From the repository directory:

@@ -71,8 +71,8 @@ impl Prompt {
         )
     }
 
-    pub fn draw(&mut self, f: &mut Frame) {
-        let area = self.bounds(f.area());
+    pub fn draw(&mut self, f: &mut Frame, content: Rect) {
+        let area = self.bounds(content);
         let block = Block::bordered().border_style(HEADING).title(" Actions ".fg(HEADING).bold());
         self.rows = block.inner(area);
         let lines: Vec<_> = self

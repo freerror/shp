@@ -33,9 +33,18 @@ pub fn clicked_entry(area: Rect, scroll: usize, col: u16, row: u16) -> Option<us
     (index < visible_entries(area)).then_some(scroll + index)
 }
 
-pub fn draw(f: &mut Frame, app: &mut App, searching: bool) {
+pub fn content_area(screen: Rect, metrics: Option<(u16, u16)>, fallback: Option<u16>) -> Rect {
+    // Some terminals report no pixel size. Estimate an 8 px cell in that case.
+    let (columns, pixels) = metrics.filter(|&(c, p)| c > 0 && p >= c)
+        .unwrap_or((1, fallback.filter(|&px| px > 0).unwrap_or(8)));
+    let cap = 700 * u32::from(columns) / u32::from(pixels);
+    let width = u32::from(screen.width).min(cap) as u16;
+    Rect::new(screen.x + (screen.width - width) / 2, screen.y, width, screen.height)
+}
+
+pub fn draw(f: &mut Frame, area: Rect, app: &mut App, searching: bool) {
     let [search, list, status] =
-        Layout::vertical([Constraint::Length(3), Constraint::Min(3), Constraint::Length(1)]).areas(f.area());
+        Layout::vertical([Constraint::Length(3), Constraint::Min(3), Constraint::Length(1)]).areas(area);
 
     let block = Block::bordered().border_type(BorderType::Rounded).border_style(Style::new().fg(ACCENT)).title(" Search ");
     let inner = block.inner(search);
@@ -84,12 +93,11 @@ pub fn draw(f: &mut Frame, app: &mut App, searching: bool) {
     );
 }
 
-pub fn draw_help(f: &mut Frame) {
+pub fn draw_help(f: &mut Frame, screen: Rect) {
     let lines = [
         "Type to filter hosts", "↑ / ↓       Select host", "Enter       Connect", "Ctrl-O      Connect here",
         "Ctrl-E      Edit host", "Left click  Open options", "Right click Edit or add", "Esc         Quit picker",
     ];
-    let screen = f.area();
     let width = screen.width.min(32);
     let height = screen.height.min(lines.len() as u16 + 2);
     let area = Rect::new(screen.x + (screen.width - width) / 2, screen.y + (screen.height - height) / 2, width, height);
@@ -102,6 +110,17 @@ pub fn draw_help(f: &mut Frame) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn content_is_centered_and_capped_to_whole_cells() {
+        let screen = Rect::new(2, 3, 120, 24);
+        assert_eq!(content_area(screen, Some((120, 1200)), None), Rect::new(27, 3, 70, 24));
+        assert_eq!(content_area(screen, Some((120, 600)), Some(12)), screen);
+        for metrics in [None, Some((120, 0))] {
+            assert_eq!(content_area(screen, metrics, None), Rect::new(18, 3, 87, 24));
+            assert_eq!(content_area(screen, metrics, Some(10)), Rect::new(27, 3, 70, 24));
+        }
+    }
 
     #[test]
     fn buttons_are_clickable_edge_to_edge_but_not_in_unused_space() {

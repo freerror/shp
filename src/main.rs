@@ -40,7 +40,7 @@ fn main() -> Result<()> {
                 }
             }
             Some(Action::RemoteTmux(name)) => {
-                if let Err(e) = Command::new(&bin).args(["-t", "--", &name, REMOTE_TMUX]).status() {
+                if let Err(e) = Command::new(&bin).args(remote_tmux_args(&name)).status() {
                     eprintln!("shp: failed to run {bin}: {e}");
                 }
             }
@@ -68,8 +68,9 @@ fn main() -> Result<()> {
     Ok(())
 }
 
-// Probe only after the user chooses this action, on the same SSH connection used to attach.
-const REMOTE_TMUX: &str = r#"exec sh -c 'if tmux has-session 2>/dev/null; then exec tmux attach-session; fi; echo "shp: no remote tmux session; opening a shell"; exec "${SHELL:-/bin/sh}" -l'"#;
+fn remote_tmux_args(host: &str) -> [&str; 4] {
+    ["-t", "--", host, "tmux a"]
+}
 
 enum Action {
     Connect(String),
@@ -116,7 +117,10 @@ fn run(term: &mut ratatui::DefaultTerminal, app: &mut App, hosts: &[Host], bin: 
                     match (choice, selected) {
                         (Choice::Dedicated, Some(h)) => return Ok(Some(Action::Connect(h.name.clone()))),
                         (Choice::Tmux, Some(h)) => {
-                            if let Some(pane) = tmux_pane() { split(&pane, bin, &h.name); }
+                            if let Some(pane) = tmux_pane() { split(&pane, bin, &["--", &h.name]); }
+                        }
+                        (Choice::SplitRemoteTmux, Some(h)) => {
+                            if let Some(pane) = tmux_pane() { split(&pane, bin, &remote_tmux_args(&h.name)); }
                         }
                         (Choice::RemoteTmux, Some(h)) => return Ok(Some(Action::RemoteTmux(h.name.clone()))),
                         (Choice::Edit, Some(h)) => return Ok(Some(Action::Edit(h.clone()))),
@@ -146,7 +150,7 @@ fn run(term: &mut ratatui::DefaultTerminal, app: &mut App, hosts: &[Host], bin: 
                 (KeyCode::Enter, _) => {
                     let Some(h) = selected else { continue };
                     if let Some(pane) = tmux_pane() {
-                        split(&pane, bin, &h.name);
+                        split(&pane, bin, &["--", &h.name]);
                     } else {
                         return Ok(Some(Action::Connect(h.name.clone())));
                     }

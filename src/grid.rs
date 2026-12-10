@@ -44,7 +44,7 @@ fn next_split<'a>(listing: &'a str, picker: &'a str) -> Option<(&'a str, &'stati
     Some((p.id, if horizontal { "-h" } else { "-v" }))
 }
 
-pub fn split(picker: &str, bin: &str, name: &str) {
+pub fn split(picker: &str, bin: &str, ssh_args: &[&str]) {
     let tmux = |args: &[&str]| Command::new("tmux").args(args).output();
     let Ok(list) = tmux(&["list-panes", "-t", picker, "-F", FORMAT]) else {
         return;
@@ -53,18 +53,10 @@ pub fn split(picker: &str, bin: &str, name: &str) {
     let Some((target, axis)) = next_split(&listing, picker) else {
         return;
     };
-    let Ok(new) = tmux(&[
-        "split-window",
-        axis,
-        "-P",
-        "-F",
-        "#{pane_id}",
-        "-t",
-        target,
-        "--",
-        bin,
-        name,
-    ]) else {
+    let Ok(new) = Command::new("tmux")
+        .args(["split-window", axis, "-P", "-F", "#{pane_id}", "-t", target, "--", bin])
+        .args(ssh_args)
+        .output() else {
         return;
     };
     if new.status.success() {

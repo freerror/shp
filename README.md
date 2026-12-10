@@ -19,7 +19,10 @@ Left-click a host to choose how to connect:
 
 - **Open** uses the current pane, even inside tmux. Keyboard shortcut: `Ctrl-O`.
 - **Split right** opens the connection in a local tmux split. Available only inside tmux.
-- **Open remote tmux** attaches to an existing tmux session on the remote host, or opens a remote shell if there’s no session. You don’t need to run tmux locally. To leave the remote session running and return to the picker, detach with `Ctrl-b` then `d` (the tmux default).
+- **Open remote tmux** runs `tmux a` over SSH in the current pane. It needs an existing session on the remote host, but not a local tmux server.
+- **Split remote tmux** runs the same attach command in a split to the right of the picker. Available only inside local tmux.
+
+To detach and leave the remote session running, press `Ctrl-b` then `d` with default tmux bindings. If you’re inside local tmux too, press `Ctrl-b` twice before `d` to send the prefix to the remote session.
 
 ## Edit hosts
 

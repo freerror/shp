@@ -1,2 +1,9 @@
 /target
-/.issues/*
+/.issues/
+
+# Local SSH material, demo keys (if HOME is the checkout), and environment secrets.
+.ssh/
+.shp-smoke.*/
+.env
+.env.*
+!.env.example

@@ -33,13 +33,9 @@ pub fn clicked_entry(area: Rect, scroll: usize, col: u16, row: u16) -> Option<us
     (index < visible_entries(area)).then_some(scroll + index)
 }
 
-pub fn content_area(screen: Rect, metrics: Option<(u16, u16)>, fallback: Option<u16>) -> Rect {
-    // Some terminals report no pixel size. Estimate an 8 px cell in that case.
-    let (columns, pixels) = metrics.filter(|&(c, p)| c > 0 && p >= c)
-        .unwrap_or((1, fallback.filter(|&px| px > 0).unwrap_or(8)));
-    let cap = 700 * u32::from(columns) / u32::from(pixels);
-    let width = u32::from(screen.width).min(cap) as u16;
-    Rect::new(screen.x + (screen.width - width) / 2, screen.y, width, screen.height)
+pub fn content_area(screen: Rect, cell_width: Option<u16>) -> Rect {
+    let columns = 700 / cell_width.filter(|&px| px > 0).unwrap_or(8);
+    screen.centered_horizontally(Constraint::Max(columns))
 }
 
 pub fn draw(f: &mut Frame, area: Rect, app: &mut App, hosts: &[&crate::hosts::Host], searching: bool) {
@@ -113,12 +109,12 @@ mod tests {
     #[test]
     fn content_is_centered_and_capped_to_whole_cells() {
         let screen = Rect::new(2, 3, 120, 24);
-        assert_eq!(content_area(screen, Some((120, 1200)), None), Rect::new(27, 3, 70, 24));
-        assert_eq!(content_area(screen, Some((120, 600)), Some(12)), screen);
-        for metrics in [None, Some((120, 0))] {
-            assert_eq!(content_area(screen, metrics, None), Rect::new(18, 3, 87, 24));
-            assert_eq!(content_area(screen, metrics, Some(10)), Rect::new(27, 3, 70, 24));
-        }
+        assert_eq!(content_area(screen, Some(10)), Rect::new(27, 3, 70, 24));
+        assert_eq!(content_area(screen, Some(5)), screen);
+        let default = content_area(screen, None);
+        assert_eq!(default.width, 87);
+        assert!((default.x - screen.x).abs_diff(screen.right() - default.right()) <= 1);
+        assert_eq!(content_area(screen, Some(0)), default);
     }
 
     #[test]

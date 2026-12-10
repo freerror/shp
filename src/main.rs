@@ -83,11 +83,10 @@ fn run(term: &mut ratatui::DefaultTerminal, app: &mut App, hosts: &[Host], bin: 
     let mut prompt: Option<Prompt> = None;
     let mut help = false;
     let mut matches = hosts::filtered(hosts, app.query.value());
-    let fallback = std::env::var("SHP_CELL_WIDTH").ok().and_then(|s| s.parse::<u16>().ok());
+    let cell_width = std::env::var("SHP_CELL_WIDTH").ok().and_then(|s| s.parse::<u16>().ok());
     loop {
         term.draw(|f| {
-            let metrics = ratatui::crossterm::terminal::window_size().ok().map(|s| (s.columns, s.width));
-            let area = ui::content_area(f.area(), metrics, fallback);
+            let area = ui::content_area(f.area(), cell_width);
             ui::draw(f, area, app, &matches, prompt.is_none() && !help);
             if help { ui::draw_help(f, area); }
             else if let Some(menu) = &mut prompt { menu.draw(f, area); }

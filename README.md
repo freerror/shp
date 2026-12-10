@@ -13,7 +13,7 @@ shp
 
 ## Pick a host
 
-The picker is centered and uses at most 700 pixels when the terminal reports its pixel width. Otherwise the cap is approximate: `shp` assumes 8 pixels per column. Set `SHP_CELL_WIDTH` to your terminal’s cell width in whole pixels to calibrate that fallback.
+The picker is centered and uses at most 87 columns by default, both directly and in tmux. Narrower panes use their full width. This approximates 700 pixels at 8 pixels per column. For a different font size, set `SHP_CELL_WIDTH` to your terminal’s cell width in whole pixels; the cap is then 700 divided by that width, rounded down.
 
 Type part of an alias or hostname to filter the list. Use ↑ or ↓ to select a host, then press Enter to connect. In tmux, the connection opens in a split beside the picker. Outside tmux, it uses the current terminal and returns to the list when you disconnect.
 

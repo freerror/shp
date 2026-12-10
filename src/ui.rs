@@ -66,15 +66,15 @@ pub fn draw(f: &mut Frame, area: Rect, app: &mut App, hosts: &[&crate::hosts::Ho
     let height = button_height(area);
     for (row, host) in hosts.iter().skip(scroll).take(h).enumerate() {
         let bounds = Rect::new(area.x, area.y + row as u16 * height, area.width, height);
-        let selected = scroll + row == sel;
+        let fill = if scroll + row == sel { Style::new().black().on_yellow() } else { Style::default() };
         let borders = if height == BUTTON_HEIGHT { Borders::ALL } else { Borders::LEFT | Borders::RIGHT };
-        let button = Block::default().borders(borders).border_type(BorderType::Rounded)
-            .border_style(if selected { Color::Yellow } else { ACCENT })
+        let button = Block::default().borders(borders).style(fill)
+            .border_style(Style::new().fg(ACCENT).patch(fill))
             .padding(Padding::horizontal(1));
         let [alias, target] = Layout::horizontal([Constraint::Ratio(1, 2); 2]).areas(button.inner(bounds));
         f.render_widget(button, bounds);
-        f.render_widget(Paragraph::new(host.name.as_str()).style(if selected { selection_style() } else { Style::new().fg(ACCENT).bold() }), alias);
-        f.render_widget(Paragraph::new(host.target()).style(if selected { selection_style() } else { Style::new().fg(TARGET) }), target);
+        f.render_widget(Paragraph::new(host.name.as_str()).style(Style::new().fg(ACCENT).bold().patch(fill)), alias);
+        f.render_widget(Paragraph::new(host.target()).style(Style::new().fg(TARGET).patch(fill)), target);
     }
     app.scroll = scroll;
     app.list_area = area;
@@ -115,6 +115,40 @@ mod tests {
         assert_eq!(default.width, 87);
         assert!((default.x - screen.x).abs_diff(screen.right() - default.right()) <= 1);
         assert_eq!(content_area(screen, Some(0)), default);
+    }
+
+    #[test]
+    fn selected_button_is_filled_through_all_four_square_corners() {
+        use crate::hosts::Host;
+        use ratatui::{Terminal, backend::TestBackend};
+
+        let mut terminal = Terminal::new(TestBackend::new(40, 12)).unwrap();
+        let hosts = ["web", "db"].map(|name| Host { name: name.into(), ..Host::default() });
+        let mut app = App::default();
+        for selected in 0..2 {
+            app.selected = selected;
+            terminal.draw(|f| draw(f, f.area(), &mut app, &[&hosts[0], &hosts[1]], false)).unwrap();
+            let buffer = terminal.backend().buffer();
+            let area = app.list_area;
+            for row in 0..2 {
+                let top = area.y + row * BUTTON_HEIGHT;
+                let bottom = top + BUTTON_HEIGHT - 1;
+                for (x, upper, lower) in [(area.x, "┌", "└"), (area.right() - 1, "┐", "┘")] {
+                    assert_eq!(buffer[(x, top)].symbol(), upper);
+                    assert_eq!(buffer[(x, bottom)].symbol(), lower);
+                }
+                for y in top..=bottom {
+                    for x in area.x..area.right() {
+                        let cell = &buffer[(x, y)];
+                        if usize::from(row) == selected {
+                            assert_eq!((cell.fg, cell.bg), (Color::Black, Color::Yellow));
+                        } else {
+                            assert_eq!(cell.bg, Color::Reset);
+                        }
+                    }
+                }
+            }
+        }
     }
 
     #[test]

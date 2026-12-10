@@ -13,33 +13,23 @@ use ratatui::crossterm::{
 use std::{io::stdout, process::Command};
 use tui_input::{Input, backend::crossterm::EventHandler};
 
+#[derive(Default)]
 pub struct App {
-    pub hosts: Vec<Host>,
     pub query: Input,
     pub selected: usize,
     pub list_area: ratatui::layout::Rect, // list interior, set by ui
     pub scroll: usize,
-    pub quit: bool,
-}
-
-impl App {
-    pub fn filtered(&self) -> Vec<&Host> {
-        let q = self.query.value().to_lowercase();
-        self.hosts
-            .iter()
-            .filter(|h| q.split_whitespace().all(|w| h.name.to_lowercase().contains(w) || h.hostname.to_lowercase().contains(w)))
-            .collect()
-    }
 }
 
 fn main() -> Result<()> {
     let path = std::env::var_os("SHP_CONFIG").map(Into::into).unwrap_or_else(hosts::default_path);
-    let mut app = App { hosts: hosts::load(&path), query: Input::default(), selected: 0, list_area: Default::default(), scroll: 0, quit: false };
+    let mut hosts = hosts::load(&path);
+    let mut app = App::default();
     let bin = std::env::var("SHP_SSH").unwrap_or_else(|_| "ssh".into());
-    while !app.quit {
+    loop {
         let mut terminal = ratatui::init();
         execute!(stdout(), EnableMouseCapture)?;
-        let picked = run(&mut terminal, &mut app, &bin);
+        let picked = run(&mut terminal, &mut app, &hosts, &bin);
         execute!(stdout(), DisableMouseCapture)?;
         ratatui::restore();
         match picked? {
@@ -64,15 +54,15 @@ fn main() -> Result<()> {
                 if let Err(e) = status {
                     eprintln!("shp: failed to run nvim: {e}");
                 }
-                app.hosts = hosts::load(&path);
+                hosts = hosts::load(&path);
             }
             Some(Action::Add) => {
                 if let Err(e) = Command::new("nvim").arg(&path).status() {
                     eprintln!("shp: failed to run nvim: {e}");
                 }
-                app.hosts = hosts::load(&path);
+                hosts = hosts::load(&path);
             }
-            None => {}
+            None => break,
         }
     }
     Ok(())
@@ -88,16 +78,17 @@ enum Action {
     Add,
 }
 
-fn run(term: &mut ratatui::DefaultTerminal, app: &mut App, bin: &str) -> Result<Option<Action>> {
+fn run(term: &mut ratatui::DefaultTerminal, app: &mut App, hosts: &[Host], bin: &str) -> Result<Option<Action>> {
     use prompt::{Choice, Prompt};
     let mut prompt: Option<Prompt> = None;
     let mut help = false;
+    let mut matches = hosts::filtered(hosts, app.query.value());
     let fallback = std::env::var("SHP_CELL_WIDTH").ok().and_then(|s| s.parse::<u16>().ok());
     loop {
         term.draw(|f| {
             let metrics = ratatui::crossterm::terminal::window_size().ok().map(|s| (s.columns, s.width));
             let area = ui::content_area(f.area(), metrics, fallback);
-            ui::draw(f, area, app, prompt.is_none() && !help);
+            ui::draw(f, area, app, &matches, prompt.is_none() && !help);
             if help { ui::draw_help(f, area); }
             else if let Some(menu) = &mut prompt { menu.draw(f, area); }
         })?;
@@ -112,18 +103,18 @@ fn run(term: &mut ratatui::DefaultTerminal, app: &mut App, bin: &str) -> Result<
             }
             continue;
         }
+        let selected = matches.get(app.selected).copied();
         if let Some(menu) = &mut prompt {
             match menu.handle(ev) {
                 prompt::Response::Choose(choice) => {
-                    let host = app.filtered().get(app.selected).copied().cloned();
                     prompt = None;
-                    match (choice, host) {
-                        (Choice::Dedicated, Some(h)) => return Ok(Some(Action::Connect(h.name))),
+                    match (choice, selected) {
+                        (Choice::Dedicated, Some(h)) => return Ok(Some(Action::Connect(h.name.clone()))),
                         (Choice::Tmux, Some(h)) => {
                             if let Some(pane) = tmux_pane() { split(&pane, bin, &h.name); }
                         }
-                        (Choice::RemoteTmux, Some(h)) => return Ok(Some(Action::RemoteTmux(h.name))),
-                        (Choice::Edit, Some(h)) => return Ok(Some(Action::Edit(h))),
+                        (Choice::RemoteTmux, Some(h)) => return Ok(Some(Action::RemoteTmux(h.name.clone()))),
+                        (Choice::Edit, Some(h)) => return Ok(Some(Action::Edit(h.clone()))),
                         (Choice::Add, _) => return Ok(Some(Action::Add)),
                         _ => {}
                     }
@@ -133,31 +124,26 @@ fn run(term: &mut ratatui::DefaultTerminal, app: &mut App, bin: &str) -> Result<
             }
             continue;
         }
-        let n = app.filtered().len();
+        let n = matches.len();
         match ev {
             Event::Key(k) if k.kind != KeyEventKind::Release => match (k.code, k.modifiers) {
-                (KeyCode::Esc, _) | (KeyCode::Char('c' | 'q'), KeyModifiers::CONTROL) => {
-                    app.quit = true;
-                    return Ok(None);
-                }
+                (KeyCode::Esc, _) | (KeyCode::Char('c' | 'q'), KeyModifiers::CONTROL) => return Ok(None),
                 (KeyCode::Char('e'), KeyModifiers::CONTROL) => {
-                    if let Some(h) = app.filtered().get(app.selected) {
-                        return Ok(Some(Action::Edit((*h).clone())));
-                    }
+                    let Some(h) = selected else { continue };
+                    return Ok(Some(Action::Edit(h.clone())));
                 }
                 // Ctrl+O: connect exclusively, in shp's own pane.
                 (KeyCode::Char('o'), KeyModifiers::CONTROL) => {
-                    if let Some(h) = app.filtered().get(app.selected) {
-                        return Ok(Some(Action::Connect(h.name.clone())));
-                    }
+                    let Some(h) = selected else { continue };
+                    return Ok(Some(Action::Connect(h.name.clone())));
                 }
                 // Enter: open in the tmux splits (or in place when not inside tmux).
                 (KeyCode::Enter, _) => {
-                    if let Some(h) = app.filtered().get(app.selected) {
-                        let name = h.name.clone();
-                        if let Some(a) = open(&name, bin) {
-                            return Ok(Some(a));
-                        }
+                    let Some(h) = selected else { continue };
+                    if let Some(pane) = tmux_pane() {
+                        split(&pane, bin, &h.name);
+                    } else {
+                        return Ok(Some(Action::Connect(h.name.clone())));
                     }
                 }
                 (KeyCode::Down, _) | (KeyCode::Char('n'), KeyModifiers::CONTROL) => app.selected = (app.selected + 1).min(n.saturating_sub(1)),
@@ -165,8 +151,10 @@ fn run(term: &mut ratatui::DefaultTerminal, app: &mut App, bin: &str) -> Result<
                 (KeyCode::PageDown, _) => app.selected = (app.selected + 10).min(n.saturating_sub(1)),
                 (KeyCode::PageUp, _) => app.selected = app.selected.saturating_sub(10),
                 _ => {
-                    app.query.handle_event(&Event::Key(k));
-                    app.selected = 0;
+                    if app.query.handle_event(&Event::Key(k)).is_some_and(|change| change.value) {
+                        matches = hosts::filtered(hosts, app.query.value());
+                        app.selected = 0;
+                    }
                 }
             },
             Event::Mouse(m) => match m.kind {
@@ -189,15 +177,4 @@ fn run(term: &mut ratatui::DefaultTerminal, app: &mut App, bin: &str) -> Result<
 fn tmux_pane() -> Option<String> {
     std::env::var_os("TMUX")?;
     std::env::var("TMUX_PANE").ok()
-}
-
-/// Inside tmux, open `name` in the splits and return None; otherwise fall back to connecting in place.
-fn open(name: &str, bin: &str) -> Option<Action> {
-    match tmux_pane() {
-        Some(pane) => {
-            split(&pane, bin, name);
-            None
-        }
-        _ => Some(Action::Connect(name.into())),
-    }
 }

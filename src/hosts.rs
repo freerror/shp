@@ -29,6 +29,17 @@ pub fn vim_pattern(name: &str) -> String {
     format!(r"^\s*\cHost\s\(.*\s\)\=\zs{esc}\ze\(\s\|$\)")
 }
 
+pub fn filtered<'a>(hosts: &'a [Host], query: &str) -> Vec<&'a Host> {
+    let query = query.to_lowercase();
+    let words: Vec<_> = query.split_whitespace().collect();
+    if words.is_empty() { return hosts.iter().collect(); }
+    hosts.iter().filter(|h| {
+        let name = h.name.to_lowercase();
+        let hostname = h.hostname.to_lowercase();
+        words.iter().all(|w| name.contains(w) || hostname.contains(w))
+    }).collect()
+}
+
 pub fn default_path() -> PathBuf {
     PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join(".ssh/config")
 }
@@ -137,6 +148,11 @@ mod tests {
         let names: Vec<_> = h.iter().map(|h| h.name.as_str()).collect();
         assert_eq!(names, ["db", "web", "zed"]);
         assert_eq!(h[1].target(), "root@10.0.0.1:2222");
+        assert_eq!(filtered(&h, "  ").len(), 3);
+        let matches = filtered(&h, "10.0  WEB");
+        assert_eq!(matches.len(), 1);
+        assert_eq!(matches[0].name, "web");
+        assert!(filtered(&h, "web zed").is_empty());
         fs::remove_dir_all(dir).ok();
     }
 }

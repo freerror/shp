@@ -42,7 +42,7 @@ pub fn content_area(screen: Rect, metrics: Option<(u16, u16)>, fallback: Option<
     Rect::new(screen.x + (screen.width - width) / 2, screen.y, width, screen.height)
 }
 
-pub fn draw(f: &mut Frame, area: Rect, app: &mut App, searching: bool) {
+pub fn draw(f: &mut Frame, area: Rect, app: &mut App, hosts: &[&crate::hosts::Host], searching: bool) {
     let [search, list, status] =
         Layout::vertical([Constraint::Length(3), Constraint::Min(3), Constraint::Length(1)]).areas(area);
 
@@ -51,7 +51,6 @@ pub fn draw(f: &mut Frame, area: Rect, app: &mut App, searching: bool) {
     f.render_widget(Paragraph::new(app.query.value()).fg(ACCENT).block(block), search);
     if searching { f.set_cursor_position((inner.x + app.query.visual_cursor() as u16, inner.y)); }
 
-    let hosts = app.filtered();
     let n = hosts.len();
     let sel = app.selected.min(n.saturating_sub(1));
     let frame = Block::bordered().border_type(BorderType::Rounded).border_style(Style::new().fg(TARGET)).title(format!(" Hosts ({n}) "));
